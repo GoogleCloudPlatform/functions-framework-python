@@ -139,7 +139,8 @@ def _cloudevent_func_wrapper(function, is_async, enable_id_logging=False):
             event = from_http(request.headers, data)
         except Exception as e:
             raise HTTPException(
-                400, detail=f"Bad Request: Got CloudEvent exception: {repr(e)}"
+                400,
+                detail=f"Bad Request: Got CloudEvent exception: {type(e).__name__}",
             )
         if is_async:
             await function(event)

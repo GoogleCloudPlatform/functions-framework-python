@@ -249,3 +249,84 @@ def test_background_event(converted_background_event_client, background_event):
     print(resp.text)
     assert resp.status_code == 200
     assert resp.text == "OK"
+
+
+@pytest.mark.parametrize(
+    "content_type,body,expected_text",
+    [
+        (
+            "application/json",
+            b'{"secret_body_key": "top-secret-payload"}',
+            "MissingRequiredFields",
+        ),
+        (
+            "application/cloudevents+json",
+            b"raw-secret-body",
+            "Bad Request",
+        ),
+    ],
+)
+def test_cloud_event_400_does_not_reflect_headers_or_body(
+    client, content_type, body, expected_text
+):
+    headers = {
+        "Content-Type": content_type,
+        "Authorization": "Bearer super-secret-token",
+        "X-Goog-Iap-Jwt-Assertion": "secret-iap-jwt",
+        "X-Serverless-Authorization": "Bearer secret-serverless-jwt",
+        "Cookie": "session=secret-cookie",
+        "X-Custom-Sensitive": "secret-custom-header",
+    }
+    resp = client.post("/", headers=headers, data=body)
+
+    assert resp.status_code == 400
+    assert expected_text in resp.text
+    for leaked in [
+        "Got HTTP headers",
+        "Got data:",
+        "Authorization",
+        "super-secret-token",
+        "X-Goog-Iap-Jwt-Assertion",
+        "secret-iap-jwt",
+        "X-Serverless-Authorization",
+        "secret-serverless-jwt",
+        "Cookie",
+        "secret-cookie",
+        "X-Custom-Sensitive",
+        "secret-custom-header",
+        "secret_body_key",
+        "top-secret-payload",
+        "raw-secret-body",
+    ]:
+        assert leaked not in resp.text
+
+
+def test_cloud_event_400_invalid_specversion_does_not_reflect_headers_or_body(
+    client,
+):
+    headers = {
+        "ce-id": "my-id",
+        "ce-source": "from-galaxy-far-far-away",
+        "ce-type": "cloud_event.greet.you",
+        "ce-specversion": "secret-specversion",
+        "Authorization": "Bearer super-secret-token",
+        "X-Goog-Iap-Jwt-Assertion": "secret-iap-jwt",
+    }
+    resp = client.post(
+        "/", headers=headers, json={"secret_body_key": "top-secret-payload"}
+    )
+
+    assert resp.status_code == 400
+    assert "InvalidRequiredFields" in resp.text
+    for leaked in [
+        "Got HTTP headers",
+        "Got data:",
+        "Authorization",
+        "super-secret-token",
+        "X-Goog-Iap-Jwt-Assertion",
+        "secret-iap-jwt",
+        "secret-specversion",
+        "secret_body_key",
+        "top-secret-payload",
+    ]:
+        assert leaked not in resp.text
