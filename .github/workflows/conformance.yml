@@ -12,15 +12,17 @@ jobs:
   build:
     strategy:
       matrix:
-        python: ['3.9', '3.10', '3.11', '3.12']
+        python: ['3.10', '3.11', '3.12']
         platform: [ubuntu-latest]
         include:
           - platform: ubuntu-22.04
             python: '3.8'
+          - platform: ubuntu-24.04
+            python: '3.9'
     runs-on: ${{ matrix.platform }}
     steps:
     - name: Harden Runner
-      uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+      uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
       with:
         disable-sudo: true
         egress-policy: block
