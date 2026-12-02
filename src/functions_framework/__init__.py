@@ -197,9 +197,8 @@ def _cloud_event_view_func_wrapper(function, request):
                 description=(
                     "Function was defined with FUNCTION_SIGNATURE_TYPE=cloudevent but"
                     " parsing CloudEvent failed and converting from background event to"
-                    f" CloudEvent also failed.\nGot HTTP headers: {request.headers}\nGot"
-                    f" data: {request.get_data()}\nGot CloudEvent exception: {repr(ce_exception)}"
-                    f"\nGot background event conversion exception: {repr(e)}"
+                    f" CloudEvent also failed.\nGot CloudEvent exception: {type(ce_exception).__name__}"
+                    f"\nGot background event conversion exception: {type(e).__name__}"
                 ),
             )
         return "OK"
