@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.10.3](https://github.com/GoogleCloudPlatform/functions-framework-python/compare/v3.10.2...v3.10.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* omit request headers and payload from CloudEvent 400 errors ([#450](https://github.com/GoogleCloudPlatform/functions-framework-python/issues/450)) ([22843e4](https://github.com/GoogleCloudPlatform/functions-framework-python/commit/22843e4eae79bf168a1b2a29a978b22e8c323b24))
+
 ## [3.10.2](https://github.com/GoogleCloudPlatform/functions-framework-python/compare/v3.10.1...v3.10.2) (2026-06-17)
 
 
