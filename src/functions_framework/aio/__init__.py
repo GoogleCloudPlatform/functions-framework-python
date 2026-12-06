@@ -182,8 +182,16 @@ class ExceptionHandlerMiddleware:
             await self.app(scope, receive, send)
             return
 
+        response_started = False
+
+        async def send_with_state(message):
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
         try:
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, send_with_state)
         except Exception as exc:
             logger = logging.getLogger()
             tb_lines = traceback.format_exception(type(exc), exc, exc.__traceback__)
@@ -194,6 +202,14 @@ class ExceptionHandlerMiddleware:
             error_msg = f"Exception on {path} [{method}]\n{tb_text}".rstrip()
 
             logger.error(error_msg)
+
+            if response_started:
+                # The status line is already on the wire, so the only thing we could
+                # still send is a body. Sending another response start here is an
+                # invalid ASGI message sequence and the server rejects it, which
+                # replaces the traceback above with a confusing protocol error. Let
+                # the connection end instead; the client sees a truncated response.
+                return
 
             headers = [
                 [b"content-type", b"text/plain"],

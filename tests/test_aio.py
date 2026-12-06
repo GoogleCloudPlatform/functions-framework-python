@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
 import pathlib
 import re
 import sys
@@ -26,6 +27,7 @@ import pytest
 
 from functions_framework import exceptions
 from functions_framework.aio import (
+    ExceptionHandlerMiddleware,
     LazyASGIApp,
     _cloudevent_func_wrapper,
     _http_func_wrapper,
@@ -169,3 +171,58 @@ async def test_cloudevent_func_wrapper_sync_function():
     assert called_with_event is not None
     assert called_with_event["type"] == "test.event"
     assert called_with_event["source"] == "test-source"
+
+
+@pytest.mark.asyncio
+async def test_exception_handler_middleware_returns_crash_response(caplog):
+    async def failing_app(scope, receive, send):
+        raise ValueError("boom")
+
+    middleware = ExceptionHandlerMiddleware(failing_app)
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    with caplog.at_level(logging.ERROR):
+        await middleware(
+            {"type": "http", "method": "GET", "path": "/"}, AsyncMock(), send
+        )
+
+    assert [message["type"] for message in sent] == [
+        "http.response.start",
+        "http.response.body",
+    ]
+    assert sent[0]["status"] == 500
+    assert [b"X-Google-Status", b"crash"] in sent[0]["headers"]
+    assert "boom" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_exception_handler_middleware_after_response_started(caplog):
+    async def failing_stream(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send(
+            {"type": "http.response.body", "body": b"first chunk", "more_body": True}
+        )
+        raise ValueError("boom mid-stream")
+
+    middleware = ExceptionHandlerMiddleware(failing_stream)
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    with caplog.at_level(logging.ERROR):
+        await middleware(
+            {"type": "http", "method": "GET", "path": "/"}, AsyncMock(), send
+        )
+
+    # The response start was already sent, so there is nothing left to send: an
+    # extra response start would be an invalid ASGI message sequence.
+    assert [message["type"] for message in sent] == [
+        "http.response.start",
+        "http.response.body",
+    ]
+    assert sent[0]["status"] == 200
+    assert "boom mid-stream" in caplog.text
