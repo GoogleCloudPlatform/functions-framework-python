@@ -425,6 +425,7 @@ def create_app(target=None, source=None, signature_type=None):
     signature_type = _function_registry.get_func_signature_type(target, signature_type)
 
     _configure_app(_app, function, signature_type)
+    _app._ff_config = (target, source, signature_type)
 
     return _app
 

@@ -236,7 +236,9 @@ def create_asgi_app_from_module(target, source, signature_type, source_module, s
     function = _function_registry.get_user_function(source, source_module, target)
     signature_type = _function_registry.get_func_signature_type(target, signature_type)
 
-    return _create_asgi_app_with_function(function, signature_type, enable_id_logging)
+    app = _create_asgi_app_with_function(function, signature_type, enable_id_logging)
+    app._ff_config = (target, source, signature_type)
+    return app
 
 
 def create_asgi_app(target=None, source=None, signature_type=None):
@@ -269,7 +271,9 @@ def create_asgi_app(target=None, source=None, signature_type=None):
     function = _function_registry.get_user_function(source, source_module, target)
     signature_type = _function_registry.get_func_signature_type(target, signature_type)
 
-    return _create_asgi_app_with_function(function, signature_type, enable_id_logging)
+    app = _create_asgi_app_with_function(function, signature_type, enable_id_logging)
+    app._ff_config = (target, source, signature_type)
+    return app
 
 
 def _create_asgi_app_with_function(function, signature_type, enable_id_logging):
