@@ -19,6 +19,7 @@ import re
 from functools import partial
 from unittest.mock import Mock
 
+import httpx
 import pytest
 
 from starlette.testclient import TestClient
@@ -45,6 +46,49 @@ def test_user_function_can_retrieve_execution_id_from_header():
     )
 
     assert resp.json()["execution_id"] == TEST_EXECUTION_ID
+
+
+def test_execution_id_covers_stream_and_background_task(capsys, monkeypatch):
+    monkeypatch.setenv("LOG_EXECUTION_ID", "true")
+    source = TEST_FUNCTIONS_DIR / "execution_id" / "async_main.py"
+    with TestClient(create_asgi_app("async_stream", source)) as client:
+        response = client.get(
+            "/",
+            headers={
+                "Function-Execution-Id": TEST_EXECUTION_ID,
+                "X-Cloud-Trace-Context": f"TRACE_ID/{TEST_SPAN_ID};o=1",
+            },
+        )
+
+    assert response.content == b"firstsecond"
+    logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [entry["message"] for entry in logs] == [
+        "first chunk",
+        "second chunk",
+        "finished",
+    ]
+    for entry in logs:
+        assert (
+            entry["logging.googleapis.com/labels"]["execution_id"] == TEST_EXECUTION_ID
+        )
+        assert entry["logging.googleapis.com/spanId"] == TEST_SPAN_ID
+
+
+@pytest.mark.asyncio
+async def test_failed_asgi_request_restores_callers_context():
+    source = TEST_FUNCTIONS_DIR / "execution_id" / "async_main.py"
+    transport = httpx.ASGITransport(app=create_asgi_app("async_error", source))
+    outer = execution_id.ExecutionContext("outer")
+    token = execution_id.execution_context_var.set(outer)
+    try:
+        async with httpx.AsyncClient(transport=transport) as client:
+            response = await client.get(
+                "http://test/", headers={"Function-Execution-Id": TEST_EXECUTION_ID}
+            )
+        assert response.status_code == 500
+        assert execution_id._get_current_context() is outer
+    finally:
+        execution_id.execution_context_var.reset(token)
 
 
 def test_uncaught_exception_in_user_function_sets_execution_id(capsys, monkeypatch):

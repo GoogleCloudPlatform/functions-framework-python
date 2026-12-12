@@ -1,6 +1,9 @@
 import asyncio
 import logging
 
+from starlette.background import BackgroundTask
+from starlette.responses import StreamingResponse
+
 from functions_framework import execution_id
 
 logger = logging.getLogger(__name__)
@@ -24,6 +27,20 @@ async def async_function(request):
 
 async def async_error(request):
     return 1 / 0
+
+
+async def async_stream(request):
+    async def chunks():
+        print("first chunk")
+        yield b"first"
+        await asyncio.sleep(0)
+        print("second chunk")
+        yield b"second"
+
+    async def finished():
+        print("finished")
+
+    return StreamingResponse(chunks(), background=BackgroundTask(finished))
 
 
 async def async_sleep(request):
