@@ -101,11 +101,21 @@ class WsgiMiddleware:
 
 
 class AsgiMiddleware:
-    def __init__(self, app):
+    def __init__(self, app, enable_id_logging=False):
         self.app = app
 
+        # A handler can return before Starlette streams the body or runs
+        # background tasks. Keep the context until the ASGI call completes.
+        @set_execution_context_async(enable_id_logging)
+        async def handle_http(request, receive, send):
+            await app(request.scope, receive, send)
+
+        self.handle_http = handle_http
+
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http":  # pragma: no branch
+        if scope["type"] == "http":
+            from starlette.requests import Request
+
             execution_id_header = b"function-execution-id"
             execution_id = None
 
@@ -122,7 +132,9 @@ class AsgiMiddleware:
                 )
                 scope["headers"] = new_headers
 
-        await self.app(scope, receive, send)
+            await self.handle_http(Request(scope), receive, send)
+        else:
+            await self.app(scope, receive, send)
 
 
 def set_execution_context(request, enable_id_logging=False):
@@ -190,22 +202,22 @@ def set_execution_context_async(enable_id_logging=False):
             context = _extract_context_from_headers(request.headers)
             token = execution_context_var.set(context)
 
-            with stderr_redirect, stdout_redirect:
-                result = await func(request, *args, **kwargs)
-
+            try:
+                with stderr_redirect, stdout_redirect:
+                    return await func(request, *args, **kwargs)
+            finally:
                 execution_context_var.reset(token)
-                return result
 
         @functools.wraps(func)
         def sync_wrapper(request, *args, **kwargs):
             context = _extract_context_from_headers(request.headers)
             token = execution_context_var.set(context)
 
-            with stderr_redirect, stdout_redirect:
-                result = func(request, *args, **kwargs)
-
+            try:
+                with stderr_redirect, stdout_redirect:
+                    return func(request, *args, **kwargs)
+            finally:
                 execution_context_var.reset(token)
-                return result
 
         if inspect.iscoroutinefunction(func):
             return async_wrapper

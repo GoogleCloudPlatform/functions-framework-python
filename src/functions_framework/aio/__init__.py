@@ -100,8 +100,7 @@ def http(func: HTTPFunction) -> HTTPFunction:
     return wrapper
 
 
-def _http_func_wrapper(function, is_async, enable_id_logging=False):
-    @execution_id.set_execution_context_async(enable_id_logging)
+def _http_func_wrapper(function, is_async):
     @functools.wraps(function)
     async def handler(request):
         if is_async:
@@ -129,8 +128,7 @@ def _http_func_wrapper(function, is_async, enable_id_logging=False):
     return handler
 
 
-def _cloudevent_func_wrapper(function, is_async, enable_id_logging=False):
-    @execution_id.set_execution_context_async(enable_id_logging)
+def _cloudevent_func_wrapper(function, is_async):
     @functools.wraps(function)
     async def handler(request):
         data = await request.body()
@@ -277,7 +275,7 @@ def _create_asgi_app_with_function(function, signature_type, enable_id_logging):
     is_async = inspect.iscoroutinefunction(function)
     routes = []
     if signature_type == _function_registry.HTTP_SIGNATURE_TYPE:
-        http_handler = _http_func_wrapper(function, is_async, enable_id_logging)
+        http_handler = _http_func_wrapper(function, is_async)
         routes.append(
             Route(
                 "/",
@@ -297,9 +295,7 @@ def _create_asgi_app_with_function(function, signature_type, enable_id_logging):
             )
         )
     elif signature_type == _function_registry.CLOUDEVENT_SIGNATURE_TYPE:
-        cloudevent_handler = _cloudevent_func_wrapper(
-            function, is_async, enable_id_logging
-        )
+        cloudevent_handler = _cloudevent_func_wrapper(function, is_async)
         routes.append(
             Route("/{path:path}", endpoint=cloudevent_handler, methods=["POST"])
         )
@@ -321,8 +317,10 @@ def _create_asgi_app_with_function(function, signature_type, enable_id_logging):
     app = Starlette(
         routes=routes,
         middleware=[
+            Middleware(
+                execution_id.AsgiMiddleware, enable_id_logging=enable_id_logging
+            ),
             Middleware(ExceptionHandlerMiddleware),
-            Middleware(execution_id.AsgiMiddleware),
         ],
     )
 
