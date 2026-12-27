@@ -339,7 +339,7 @@ def _is_raw_pubsub_payload(request_data) -> bool:
         return False
 
     # Pub/Sub permits an omitted data field when at least one attribute is set.
-    attributes = message.get("attributes")
+    attributes = message.get("attributes") if isinstance(message, dict) else None
     return "data" in message or (isinstance(attributes, dict) and bool(attributes))
 
 

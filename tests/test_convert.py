@@ -383,9 +383,9 @@ def test_pubsub_attributes_without_data_to_cloud_event(raw_pubsub_request):
     assert event.data["message"]["data"] == ""
 
 
-def test_pubsub_attributes_without_message_id_are_not_converted(raw_pubsub_request):
-    del raw_pubsub_request["message"]["messageId"]
-    del raw_pubsub_request["message"]["data"]
+@pytest.mark.parametrize("message", [{"attributes": {"k": "v"}}, ["messageId"]])
+def test_invalid_pubsub_message_is_not_converted(raw_pubsub_request, message):
+    raw_pubsub_request["message"] = message
     req = flask.Request.from_values(json=raw_pubsub_request)
 
     assert event_conversion.marshal_background_event_data(req) == raw_pubsub_request
