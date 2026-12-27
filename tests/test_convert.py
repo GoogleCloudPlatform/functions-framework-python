@@ -356,6 +356,51 @@ def test_split_resource_no_resource_regex_match():
     assert "Resource regex did not match" in exc_info.value.args[0]
 
 
+def test_marshal_pubsub_attributes_without_data(
+    raw_pubsub_request, marshalled_pubsub_request
+):
+    del raw_pubsub_request["message"]["data"]
+    timestamp = marshalled_pubsub_request["context"]["timestamp"]
+    raw_pubsub_request["message"]["publishTime"] = timestamp
+    req = flask.Request.from_values(
+        json=raw_pubsub_request, path="/projects/sample-project/topics/gcf-test"
+    )
+    marshalled_pubsub_request["data"]["data"] = ""
+
+    payload = event_conversion.marshal_background_event_data(req)
+    assert payload == marshalled_pubsub_request
+
+
+def test_pubsub_attributes_without_data_to_cloud_event(raw_pubsub_request):
+    message = raw_pubsub_request["message"]
+    del message["data"]
+    req = flask.Request.from_values(json=raw_pubsub_request)
+
+    event = event_conversion.background_event_to_cloud_event(req)
+
+    assert event["id"] == message["messageId"]
+    assert event.data["message"]["attributes"] == message["attributes"]
+    assert event.data["message"]["data"] == ""
+
+
+def test_pubsub_attributes_without_message_id_are_not_converted(raw_pubsub_request):
+    del raw_pubsub_request["message"]["messageId"]
+    del raw_pubsub_request["message"]["data"]
+    req = flask.Request.from_values(json=raw_pubsub_request)
+
+    assert event_conversion.marshal_background_event_data(req) == raw_pubsub_request
+
+
+@pytest.mark.parametrize("attributes", [None, {}, "invalid"])
+def test_incomplete_pubsub_message_is_not_converted(raw_pubsub_request, attributes):
+    message = raw_pubsub_request["message"]
+    del message["data"]
+    message["attributes"] = attributes
+    req = flask.Request.from_values(json=raw_pubsub_request)
+
+    assert event_conversion.marshal_background_event_data(req) == raw_pubsub_request
+
+
 def test_marshal_background_event_data_without_topic_in_path(
     raw_pubsub_request, marshalled_pubsub_request
 ):

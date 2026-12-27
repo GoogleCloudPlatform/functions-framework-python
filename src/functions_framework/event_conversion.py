@@ -316,7 +316,7 @@ def marshal_background_event_data(request):
             },
             "data": {
                 "@type": _PUBSUB_MESSAGE_TYPE,
-                "data": request_data["message"]["data"],
+                "data": request_data["message"].get("data", ""),
                 "attributes": request_data["message"].get("attributes", {}),
             },
         }
@@ -326,14 +326,21 @@ def marshal_background_event_data(request):
 
 def _is_raw_pubsub_payload(request_data) -> bool:
     """Does the given request body match the schema of a unmarshalled Pub/Sub request"""
-    return (
-        request_data is not None
-        and "context" not in request_data
-        and "subscription" in request_data
-        and "message" in request_data
-        and "data" in request_data["message"]
-        and "messageId" in request_data["message"]
-    )
+    if (
+        request_data is None
+        or "context" in request_data
+        or "subscription" not in request_data
+        or "message" not in request_data
+    ):
+        return False
+
+    message = request_data["message"]
+    if "messageId" not in message:
+        return False
+
+    # Pub/Sub permits an omitted data field when at least one attribute is set.
+    attributes = message.get("attributes")
+    return "data" in message or (isinstance(attributes, dict) and bool(attributes))
 
 
 def _parse_pubsub_topic(request_path) -> Optional[str]:
