@@ -13,6 +13,9 @@
 # limitations under the License.
 
 """Function used to test handling functions using decorators."""
+import contextvars
+import functools
+
 from starlette.exceptions import HTTPException
 
 import functions_framework.aio
@@ -96,3 +99,26 @@ def function_http_sync(request):
 def function_http_dict_response(request):
     """Test sync HTTP function returning dict with aio decorator."""
     return {"message": "hello", "count": 42, "success": True}
+
+
+_request_label = contextvars.ContextVar("request_label")
+
+
+def with_request_label(function):
+    @functools.wraps(function)
+    def wrapped(request):
+        _request_label.set(request.headers["X-Request-Label"])
+        return function(request)
+
+    return wrapped
+
+
+@functions_framework.aio.http
+@with_request_label
+async def function_http_awaitable(request):
+    return {"label": _request_label.get(), "body": await request.json()}
+
+
+@functions_framework.aio.cloud_event
+def function_cloud_event_awaitable(event):
+    return function_cloud_event(event)

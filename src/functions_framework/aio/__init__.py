@@ -100,6 +100,18 @@ def http(func: HTTPFunction) -> HTTPFunction:
     return wrapper
 
 
+async def _run_sync_function(function, argument):
+    # TODO: Use asyncio.to_thread when we drop Python 3.8 support
+    loop = asyncio.get_running_loop()
+    ctx = contextvars.copy_context()
+    result = await loop.run_in_executor(None, ctx.run, function, argument)
+    if inspect.isawaitable(result):
+        # A sync decorator may set context variables before returning a coroutine.
+        # Schedule the awaitable on the request loop with that same context.
+        return await ctx.run(asyncio.ensure_future, result)
+    return result
+
+
 def _http_func_wrapper(function, is_async, enable_id_logging=False):
     @execution_id.set_execution_context_async(enable_id_logging)
     @functools.wraps(function)
@@ -107,10 +119,7 @@ def _http_func_wrapper(function, is_async, enable_id_logging=False):
         if is_async:
             result = await function(request)
         else:
-            # TODO: Use asyncio.to_thread when we drop Python 3.8 support
-            loop = asyncio.get_event_loop()
-            ctx = contextvars.copy_context()
-            result = await loop.run_in_executor(None, ctx.run, function, request)
+            result = await _run_sync_function(function, request)
         if isinstance(result, str):
             return Response(result)
         elif isinstance(result, dict):
@@ -145,10 +154,7 @@ def _cloudevent_func_wrapper(function, is_async, enable_id_logging=False):
         if is_async:
             await function(event)
         else:
-            # TODO: Use asyncio.to_thread when we drop Python 3.8 support
-            loop = asyncio.get_event_loop()
-            ctx = contextvars.copy_context()
-            await loop.run_in_executor(None, ctx.run, function, event)
+            await _run_sync_function(function, event)
         return Response("OK")
 
     return handler
