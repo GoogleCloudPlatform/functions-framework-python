@@ -175,3 +175,28 @@ def test_aio_decorators_register_asgi_functions():
 
     assert "test_http_sync" in registry.ASGI_FUNCTIONS
     assert "test_cloud_event_sync" in registry.ASGI_FUNCTIONS
+
+
+def test_aio_sync_http_function_returning_awaitable():
+    source = TEST_FUNCTIONS_DIR / "decorators" / "async_decorator.py"
+    client = StarletteTestClient(create_app("function_http_awaitable", source))
+
+    for label in ("first", "second"):
+        response = client.post(
+            "/", headers={"X-Request-Label": label}, json={"message": "hello"}
+        )
+        assert response.status_code == 200
+        assert response.json() == {"label": label, "body": {"message": "hello"}}
+
+
+def test_aio_sync_cloud_event_function_returning_awaitable(cloud_event_1_0):
+    source = TEST_FUNCTIONS_DIR / "decorators" / "async_decorator.py"
+    client = StarletteTestClient(create_app("function_cloud_event_awaitable", source))
+
+    headers, data = ce_conversion.to_structured(cloud_event_1_0)
+    assert client.post("/", headers=headers, content=data).status_code == 200
+
+    # The async handler rejects this event. It must not be acknowledged as OK.
+    cloud_event_1_0.data["name"] = "unexpected"
+    headers, data = ce_conversion.to_structured(cloud_event_1_0)
+    assert client.post("/", headers=headers, content=data).status_code == 500
